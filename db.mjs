@@ -1,0 +1,180 @@
+import { DatabaseSync } from 'node:sqlite'
+import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+import { lstatSync } from 'node:fs'
+import { unlink } from 'node:fs/promises'
+import { data, check, field } from './config.mjs'
+import { probe, savePng } from './media.mjs'
+import { lastFrame, categories, priorities } from './public/model.mjs'
+
+const file = join(data, 'review.sqlite')
+for (const suffix of ['', '-wal', '-shm', '-journal']) {
+  const stat = lstatSync(file + suffix, { throwIfNoEntry: false })
+  check(!stat || (stat.isFile() && stat.nlink === 1), '数据库路径不安全')
+}
+const db = new DatabaseSync(file)
+db.exec(`
+  PRAGMA busy_timeout = 5000;
+  PRAGMA journal_mode = WAL;
+  PRAGMA foreign_keys = ON;
+  CREATE TABLE IF NOT EXISTS versions (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, version TEXT NOT NULL, editorBot TEXT,
+    projectId TEXT, timelineId TEXT, item INTEGER, path TEXT NOT NULL, signature TEXT,
+    size INTEGER, width INTEGER, height INTEGER, duration REAL, fps REAL, fpsRatio TEXT,
+    videoCodec TEXT, audioCodec TEXT, created TEXT, UNIQUE(title,version)
+  );
+  CREATE TABLE IF NOT EXISTS notes (
+    id TEXT PRIMARY KEY, versionId TEXT REFERENCES versions(id), start INTEGER, end INTEGER,
+    priority TEXT, category TEXT, comment TEXT, snapshot TEXT, snapshotFrame INTEGER,
+    status TEXT DEFAULT '待发送', revision INTEGER DEFAULT 1, created TEXT
+  );
+  CREATE INDEX IF NOT EXISTS note_time ON notes(versionId, start);
+  CREATE TABLE IF NOT EXISTS history (
+    id TEXT PRIMARY KEY, versionId TEXT REFERENCES versions(id), bot TEXT, messageId TEXT,
+    count INTEGER, sentAt TEXT, mdPath TEXT, jsonPath TEXT, markdown TEXT, payload TEXT
+  );
+  CREATE TABLE IF NOT EXISTS sending (
+    versionId TEXT PRIMARY KEY REFERENCES versions(id), id TEXT UNIQUE, bot TEXT,
+    started TEXT, mdPath TEXT, jsonPath TEXT, selection TEXT
+  );
+`)
+const get = (sql, ...params) => db.prepare(sql).get(...params)
+const all = (sql, ...params) => db.prepare(sql).all(...params)
+const run = (sql, ...params) => db.prepare(sql).run(...params)
+function transaction(fn) {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const value = fn()
+    db.exec('COMMIT')
+    return value
+  } catch (err) { db.exec('ROLLBACK'); throw err }
+}
+export function getVersion(id) {
+  const v = get('SELECT * FROM versions WHERE id=?', id)
+  check(v, '版本不存在', 404)
+  return v
+}
+export function listVersions() {
+  return all('SELECT id,title,version,created FROM versions ORDER BY rowid DESC')
+}
+export async function addVersion(input) {
+  const title = field(input.title, '标题', 140, true)
+  const version = field(input.version ?? 'v1', '版本号', 30, true)
+  const editor = field(input.editorBot, '编辑 Bot')
+  const project = field(input.projectId, '项目 ID', 256)
+  const timeline = field(input.timelineId, '时间线 ID', 256)
+  const item = input.item == null || input.item === '' ? null : Number(input.item)
+  check(item == null || (/^\d+$/.test(String(input.item)) && Number.isSafeInteger(item) && item >= 0), 'item 须为非负整数')
+  const m = await probe(input.path)
+  const id = randomUUID()
+  const result = run(`INSERT INTO versions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(title,version) DO NOTHING`, id, title, version, editor, project, timeline, item,
+    m.path, m.signature, m.size, m.width, m.height, m.duration, m.fps, m.fpsRatio,
+    m.videoCodec, m.audioCodec, new Date().toISOString())
+  check(result.changes, '该项目已有同名版本，请换一个版本号', 409)
+  return getVersion(id)
+}
+export function getNote(id) {
+  const note = get('SELECT * FROM notes WHERE id=?', id)
+  check(note, '标注不存在', 404)
+  return note
+}
+export const notesFor = id => all('SELECT * FROM notes WHERE versionId=? ORDER BY start, rowid', id)
+export const pending = id => get('SELECT * FROM sending WHERE versionId=?', id)
+export const lastBot = () => get('SELECT bot FROM history ORDER BY rowid DESC LIMIT 1')?.bot
+export function details(id) {
+  return { version: getVersion(id), notes: notesFor(id), pending: pending(id) || null,
+    history: all("SELECT id,bot,count,sentAt,messageId,mdPath,jsonPath,json_extract(payload,'$.reconciled') AS reconciled FROM history WHERE versionId=? ORDER BY rowid DESC", id) }
+}
+export function orderRecord(id) {
+  const row = get('SELECT * FROM history WHERE id=?', id)
+  check(row, '记录不存在', 404)
+  return { ...row, payload: JSON.parse(row.payload) }
+}
+function writable(id) { check(!pending(id), '该版派单进行中或结果待核对，请查看派单记录', 409) }
+function matches(id, revision) { check(getNote(id).revision === revision, '标注已变化，请刷新再操作', 409) }
+export function removeNote(id, revision) {
+  return transaction(() => {
+    writable(getNote(id).versionId)
+    matches(id, revision)
+    run('DELETE FROM notes WHERE id=?', id)
+    return { id }
+  })
+}
+export async function saveNote(versionId, input, previous = null) {
+  const v = getVersion(versionId)
+  writable(versionId)
+  const n = { ...previous, ...input }
+  const id = previous?.id || randomUUID()
+  const frame = value => Number.isSafeInteger(value) && value >= 0 && value <= lastFrame(v)
+  check(frame(n.start) && (n.end == null || (frame(n.end) && n.end > n.start)), '请检查入点和出点的帧号')
+  check(categories.includes(n.category) && priorities.includes(n.priority), '分类或优先级无效')
+  check(typeof n.comment === 'string' && n.comment.trim() && n.comment.length <= 4000 && !n.comment.includes('\0'), '请填写 1 至 4000 字的具体意见')
+  const comment = n.comment.trim()
+  let snapshot = previous?.snapshot || null, shotFrame = previous?.snapshotFrame ?? null
+  if (input.clearSnapshot) { snapshot = null; shotFrame = null }
+  if (input.png) {
+    shotFrame = input.snapshotFrame
+    check(frame(shotFrame) && shotFrame >= n.start && shotFrame <= (n.end ?? n.start), '截图帧需在标注范围内')
+    snapshot = await savePng(input.png, v)
+  }
+  try {
+    check(!snapshot || (shotFrame >= n.start && shotFrame <= (n.end ?? n.start)), '原截图超出新范围，请清除截图')
+    return transaction(() => {
+      writable(versionId)
+      const values = [n.start, n.end ?? null, n.priority, n.category, comment, snapshot, shotFrame]
+      if (previous) {
+        matches(id, input.revision)
+        const changed = input.png || input.clearSnapshot || ['start','end','priority','category','comment'].some(k => previous[k] !== n[k])
+        const status = input.status ?? (changed ? '待发送' : previous.status)
+        check(status === '待发送' || status === '已解决' || (!changed && status === previous.status), '状态无效')
+        run(`UPDATE notes SET start=?, end=?, priority=?, category=?, comment=?, snapshot=?,
+          snapshotFrame=?, status=?, revision=revision+1 WHERE id=?`, ...values, status, id)
+      } else {
+        run(`INSERT INTO notes(id,versionId,start,end,priority,category,comment,snapshot,snapshotFrame,created)
+          VALUES(?,?,?,?,?,?,?,?,?,?)`, id, versionId, ...values, new Date().toISOString())
+      }
+      return getNote(id)
+    })
+  } catch (err) {
+    if (input.png) await unlink(snapshot).catch(() => {})
+    throw err
+  }
+}
+export function selected(versionId, ids) {
+  check(Array.isArray(ids) && ids.length && ids.every(id => typeof id === 'string'), '请选择待发送标注')
+  const set = new Set(ids)
+  const notes = notesFor(versionId).filter(n => set.has(n.id) && n.status === '待发送')
+  check(notes.length === ids.length, '选择重复、已派发或已失效，请刷新', 409)
+  return notes
+}
+const selection = notes => JSON.stringify(notes.map(n => [n.id, n.revision]))
+export function reserve(order) {
+  transaction(() => {
+    const { versionId, id, bot, mdPath, jsonPath, notes } = order
+    writable(versionId)
+    const current = selected(versionId, notes.map(n => n.id))
+    check(selection(current) === selection(notes), '标注已变化，请重新预览', 409)
+    run('INSERT INTO sending VALUES(?,?,?,?,?,?,?)', versionId, id, bot,
+      new Date().toISOString(), mdPath, jsonPath, selection(notes))
+  })
+}
+export function release(versionId, id) {
+  const result = run('DELETE FROM sending WHERE versionId=? AND id=?', versionId, id)
+  check(result.changes, '没有该待核对记录', 409)
+  return { released:true }
+}
+export function commit(order, messageId) {
+  return transaction(() => {
+    const { id, versionId, bot, notes, mdPath, jsonPath, markdown, json } = order
+    if (order.reconciled) {
+      check(!get('SELECT id FROM history WHERE messageId=?',messageId), '该消息 ID 已登记', 409)
+      json.reconciled = true
+    }
+    release(versionId, id)
+    run('INSERT INTO history VALUES(?,?,?,?,?,?,?,?,?,?)', id, versionId, bot, messageId, notes.length,
+      order.started || new Date().toISOString(), mdPath, jsonPath, markdown, JSON.stringify(json))
+    for (const n of notes) run("UPDATE notes SET status='已派发', revision=revision+1 WHERE id=?", n.id)
+    return orderRecord(id)
+  })
+}

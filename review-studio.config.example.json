@@ -1,0 +1,19 @@
+{
+  "adapter": "auto",
+  "preferredBots": ["editor-agent", "review-agent"],
+  "target": "editor-agent",
+  "command": {
+    "file": "codex",
+    "args": ["exec", "--sandbox", "read-only", "-"],
+    "stdin": "markdown",
+    "timeoutMs": 180000
+  },
+  "webhook": {
+    "url": "https://example.invalid/review",
+    "headers": {
+      "X-Review-Channel": "video",
+      "X-Client-ID": { "env": "REVIEW_CLIENT_ID" }
+    },
+    "bearerEnv": "REVIEW_WEBHOOK_TOKEN"
+  }
+}

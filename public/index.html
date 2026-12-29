@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>审片工作台</title><link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/studio.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="/mark.svg" alt="" width="32">审片工作台</div>
+  <div class="project hasVideo">
+    <label class="selectWrap titleSelect"><i data-icon="folder"></i><select id="project" aria-label="项目"></select><i data-icon="down"></i></label>
+    <label class="selectWrap versionSelect"><select id="version" aria-label="版本"></select><i data-icon="down"></i></label>
+  </div>
+  <div class="spacer"></div>
+  <button id="help" class="iconBtn ghost" title="快捷键" aria-label="快捷键"><i data-icon="keyboard"></i></button>
+  <button id="history" class="ghost hasVideo"><i data-icon="history"></i>派单记录</button>
+  <button class="import"><i data-icon="import"></i>导入视频</button>
+</header>
+<section id="welcome" hidden>
+  <div class="welcomeBox"><i data-icon="film"></i><h1>开始审片</h1><p>拖入视频，或输入本机视频的绝对路径</p>
+    <button class="primary import"><i data-icon="import"></i>导入视频</button>
+    <small>支持 MP4、MOV、M4V、WebM、MKV 和 AVI</small></div>
+</section>
+<main hidden>
+  <section id="monitor">
+    <div class="meta">
+      <span class="previewTitle"><i data-icon="monitor"></i>画面预览</span>
+      <span id="metadata"></span><span class="spacer"></span>
+      <button id="full" class="ghost iconBtn" title="全屏预览" aria-label="全屏预览"><i data-icon="expand"></i></button>
+    </div>
+    <div id="stage">
+      <div id="screen"><video id="video" preload="metadata" playsinline></video>
+        <img id="savedShot" alt="标注所在帧的圈选" hidden><canvas id="draw"></canvas>
+        <button id="firstPlay" title="从头播放" hidden><i data-icon="play"></i></button>
+      </div>
+      <button id="shotToggle" hidden>隐藏圈选</button>
+      <div id="tools">
+        <button data-tool="move" class="on" title="选择（Esc）"><i data-icon="pointer"></i></button>
+        <button data-tool="rect" title="矩形"><i data-icon="rect"></i></button>
+        <button data-tool="arrow" title="箭头"><i data-icon="arrow"></i></button>
+        <button data-tool="pen" title="画笔"><i data-icon="pen"></i></button>
+        <span class="sep"></span>
+        <button id="undo" title="撤销（⌘ Z）"><i data-icon="undo"></i></button>
+        <button id="clear" title="清空圈选"><i data-icon="trash"></i></button>
+      </div>
+      <p id="videoError" hidden>浏览器无法播放此编码，或原件已改变。请检查原文件并尝试导入 H.264 / AAC 的 MP4。</p>
+    </div>
+    <div class="transport">
+      <div class="readout"><b id="time">00:00.0</b><span>/</span><span id="length"></span><em id="frame">f000</em></div>
+      <div class="playRow">
+        <button class="iconBtn ghost" id="back" title="上一帧（,）"><i data-icon="back"></i></button>
+        <button id="play" title="播放 / 暂停（空格）"><i data-icon="play"></i></button>
+        <button class="iconBtn ghost" id="next" title="下一帧（.）"><i data-icon="next"></i></button>
+      </div>
+      <div class="speedRow">
+        <button class="iconBtn ghost" id="volume" title="静音"><i data-icon="sound"></i></button>
+        <label class="selectWrap"><select id="rate" aria-label="播放速度">
+          <option value=".5">0.5x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option>
+          <option value="1.5">1.5x</option><option value="2">2x</option>
+        </select><i data-icon="down"></i></label>
+      </div>
+    </div>
+    <section class="timeline">
+      <div class="timelineTop">
+        <button id="in" title="设入点"><kbd>I</kbd><span>设入点</span></button>
+        <i data-icon="right"></i>
+        <button id="out" title="设出点"><kbd>O</kbd><span>设出点</span></button>
+        <button class="ghost iconBtn" id="resetRange" title="清除区间" hidden><i data-icon="close"></i></button>
+        <span class="spacer"></span>
+        <span class="legend"><b class="must"></b>必改<b class="suggest"></b>建议</span>
+      </div>
+      <div id="ruler">
+        <div id="ticks"></div>
+        <div id="track"><div id="played"></div><div id="selection" hidden></div></div>
+        <input type="range" id="seek" aria-label="播放位置" min="0" max="1" value="0" step="1">
+        <div id="markers"></div>
+        <div id="needle"></div>
+      </div>
+      <div id="tooltip" hidden></div>
+    </section>
+  </section>
+  <aside>
+    <section id="review">
+      <div class="asideTitle"><h2>审片标注</h2><span id="count" class="count"></span><div class="spacer"></div>
+        <button id="add"><i data-icon="plus"></i>添加标注<kbd>M</kbd></button>
+      </div>
+      <div id="filters"></div>
+      <div id="cards"></div>
+      <footer><button class="primary" id="batch"><i data-icon="send"></i><span></span></button></footer>
+    </section>
+    <form id="editor" hidden>
+      <div class="asideTitle"><h2 id="editTitle"></h2><div class="spacer"></div><button type="button" class="ghost iconBtn" id="cancelEdit" title="取消"><i data-icon="close"></i></button></div>
+      <div class="formBody">
+        <div class="point" id="rangeLabel"></div>
+        <p class="hint" id="rangeHint">用 I、O 设定区间。暂停后可在画面上圈选。</p>
+        <label>分类<select id="category"></select></label>
+        <fieldset><legend>优先级</legend><div class="radios">
+          <label><input name="priority" type="radio" value="必改" checked><b class="must"></b>必改</label>
+          <label><input name="priority" type="radio" value="建议"><b class="suggest"></b>建议</label>
+        </div></fieldset>
+        <label>具体意见<textarea id="comment" placeholder="描述问题和期望的修改…" required maxlength="4000" rows="6"></textarea></label>
+        <div class="shotLine" hidden><i data-icon="image"></i><span id="shotLabel"></span>
+          <button id="removeShot" type="button" class="ghost">移除</button></div>
+      </div>
+      <footer><button class="primary" id="save">保存标注 <kbd>⌘ ↵</kbd></button></footer>
+    </form>
+  </aside>
+</main>
+<dialog id="importModal">
+  <form id="importForm">
+    <div class="modalHead"><h2>导入视频</h2><button type="button" class="close ghost iconBtn" title="关闭"><i data-icon="close"></i></button></div>
+    <div class="formBody">
+      <div class="switch">
+        <button type="button" class="on" id="byPath">本机路径</button><button type="button" id="byUpload">上传文件</button>
+      </div>
+      <label id="localPath">视频绝对路径<input id="path" placeholder="/path/to/video.mp4" required><small>仅读取原片，原地引用，不复制文件。</small></label>
+      <label id="drop" hidden><i data-icon="upload"></i><b id="fileName">拖放或点击选择视频</b><small>复制到 data/uploads/，最大 16 GiB</small>
+        <input id="file" type="file" accept=".mp4,.mov,.m4v,.webm,.mkv,.avi" hidden></label>
+      <div class="fields"><label>项目标题<input id="title" list="titles" maxlength="140" required placeholder="同名项目可添加新版本"></label>
+        <datalist id="titles"></datalist><label>版本<input id="newVersion" required value="v1" maxlength="30"></label></div>
+      <label>编辑 Bot（可选）<input id="editorBot" placeholder="例如 editor-agent"></label>
+      <details><summary>关联 ChatCut（可选）</summary>
+        <label>projectId<input id="projectId"></label><label>timelineId<input id="timelineId"></label><label>item<input id="item" type="number" min="0" step="1"></label>
+      </details>
+    </div>
+    <footer><button class="primary" id="importSubmit">导入并打开</button></footer>
+  </form>
+</dialog>
+<dialog id="dispatchModal">
+  <div class="modalHead"><i data-icon="send"></i><h2>派单预览</h2><span class="spacer"></span>
+    <button class="close ghost iconBtn" title="关闭"><i data-icon="close"></i></button></div>
+  <div class="dispatchBody">
+    <div class="choose"><label id="botField">接收 Bot<select id="bot"></select></label>
+      <div id="agentField" hidden><small id="agentMode"></small><b id="agentTarget"></b></div><small id="botInfo"></small>
+      <label class="all"><input id="all" type="checkbox" checked><span></span></label><div id="choices"></div>
+    </div>
+    <div class="order"><div class="orderHead"><i data-icon="doc"></i><b>修改单</b><span class="spacer"></span>
+      <button class="ghost" id="copy"><i data-icon="copy"></i>复制 Markdown</button>
+      <button class="ghost" id="copyJson" title="复制 JSON">复制 JSON</button></div>
+      <div id="preview"></div><pre id="copyText" hidden></pre>
+    </div>
+  </div>
+  <div id="dryInfo" hidden></div>
+  <footer><label class="confirm"><input id="confirm" type="checkbox">我已核对内容和目标，确认真实发送</label>
+    <div class="spacer"></div><button id="dry">仅干跑</button>
+    <button class="primary" id="send"><i data-icon="send"></i><span>确认派发</span></button>
+  </footer>
+</dialog>
+<dialog id="historyModal">
+  <div class="modalHead"><h2>派单记录</h2><span class="spacer"></span>
+    <button class="close ghost iconBtn" title="关闭"><i data-icon="close"></i></button></div>
+  <div class="formBody" id="records"></div>
+</dialog>
+<dialog id="imageModal">
+  <button class="close ghost iconBtn" title="关闭"><i data-icon="close"></i></button><img alt="圈选截图" id="zoomImage">
+</dialog>
+<dialog id="helpModal">
+  <div class="modalHead"><h2>快捷键</h2><span class="spacer"></span><button class="close ghost iconBtn" title="关闭"><i data-icon="close"></i></button></div>
+  <dl>
+    <dt>播放 / 暂停</dt><dd>Space</dd><dt>上一帧 / 下一帧</dt><dd>,　.</dd><dt>设入点 / 出点</dt><dd>I　O</dd>
+    <dt>添加标注</dt><dd>M</dd><dt>撤销圈选</dt><dd>⌘ Z</dd><dt>保存标注</dt><dd>⌘ Enter</dd><dt>退出工具 / 取消</dt><dd>Esc</dd>
+  </dl>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="/app.mjs"></script>
+</body>
+</html>
