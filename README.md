@@ -1,8 +1,8 @@
 # Review Studio · 本地审片工作台
 
-> **Local-first video review workbench with frame-accurate timeline annotations, canvas frame markup, and pluggable batch dispatch to any AI editing agent.**
+> **Local-first video review workbench with frame-accurate timeline annotations, canvas frame markup, and pluggable batch dispatch to AI editing agents — including Orca, Claude Code, Codex, Hermes, WorkBuddy, Antigravity, 豆包工作, custom CLIs, HTTP Webhooks, and zero-config copy mode.**
 
-纯本地运行的视频审片与批量派单工作台：**零外部 npm 依赖**（基于 Node.js 内置 `node:http` 与 `node:sqlite`），不上传原片、不篡改桌面文件。看完片直接在时间线上帧级打点、画面画框圈选，全部标完后一键打包成结构化修改单，交给你的 AI 剪辑智能体（支持 **Orca**、**Claude Code / Codex / OpenClaw 等任意 CLI**、**HTTP Webhook**，或零配置**一键复制 Markdown/JSON**）。
+纯本地运行的视频审片与批量派单工作台：**零外部 npm 依赖**（基于 Node.js 内置 `node:http` 与 `node:sqlite`），不上传原片、不篡改桌面文件。看完片直接在时间线上帧级打点、画面画框圈选，全部标完后一键打包成结构化修改单，交给你的 AI 剪辑智能体（支持 **Orca**、**Claude Code**、**Codex**、**Hermes**、**WorkBuddy**、**豆包工作**、**Antigravity** 等主流智能体与自定义 CLI、**HTTP Webhook**，或零配置**一键复制 Markdown/JSON**）。
 
 ![Review Studio 主工作台](docs/screenshots/workbench.png)
 
@@ -18,14 +18,29 @@
 
 ## 1 分钟快速启动
 
-### 环境要求
+### 让智能体帮你一键安装（推荐）
+
+把下面这句提示词发给你的智能体（如 **Hermes**、**WorkBuddy**、**豆包工作**、**Antigravity**、**Claude Code**、**Codex**、**Orca** 等），它就会自动完成克隆、环境检查、配置适配与启动：
+
+```text
+请帮我在本地安装并启动 Review Studio（视频审片工作台）：
+1. 克隆 https://github.com/ffan008/review-studio 到本地目录（如 ~/review-studio；若目录已存在则先检查状态）。
+2. 检查本地环境：确认 Node.js >= 22.13 且支持内置 node:sqlite，并检查 ffprobe（必需）与 ffmpeg（可选）；如有缺失请协助安装或给出明确安装命令。
+3. 根据我当前使用的智能体环境，参考 review-studio.config.example.json 生成合适的本地 review-studio.config.json（优先匹配当前智能体的接入模式：orca / command / webhook；若为对话式桌面或网页智能体，直接设为 copy 纯复制模式即可）。
+4. 在本机启动服务（默认 ./start.sh 监听 127.0.0.1:8790；若 8790 已被占用，自动选用空闲端口以 PORT=<端口> ./start.sh 启动，切勿暴露到公网）。
+5. 确认服务可正常访问后，把访问地址（默认 http://127.0.0.1:8790）、已启用的适配模式以及停止/重启方式回报给我。
+```
+
+### 手动安装与启动
+
+#### 环境要求
 
 - **Node.js** `>= 22.13`（实测 `v24.22.1`，需内置 `node:sqlite`）
 - **ffprobe**（导入视频读取分辨率、帧率与编码；可通过 `command -v ffprobe` 确认）
 - **ffmpeg**（可选，仅在运行自包含测试 `tests/verify.mjs` 自动生成合成视频时需要）
 - 浏览器推荐使用 Chrome / Chromium（播放解码能力取决于系统与浏览器，推荐 H.264 + AAC MP4）
 
-### 启动
+#### 启动
 
 ```sh
 git clone https://github.com/ffan008/review-studio.git
@@ -44,6 +59,16 @@ PORT=8791 ./start.sh
 ## 接入你自己的智能体
 
 工作台通过本地未追踪的 `review-studio.config.json`（可从 `review-studio.config.example.json` 复制）或环境变量切换 4 种模式，**环境变量优先于配置文件**。
+
+### 支持的智能体与推荐模式
+
+| 智能体 / 平台 | 推荐模式 | 接入方式说明 |
+| --- | --- | --- |
+| **Orca** | `orca`（`auto` 自动识别） | 自动读取 `orca bot list --json`，在审片界面下拉选 Bot 一键派单 |
+| **Claude Code** / **Codex** | `command` | 无 shell 调用本地 CLI，通过 `stdin` 直接传入结构化 Markdown 修改单 |
+| **Hermes** / **Antigravity** | `command` 或 `copy` | 命令行/脚本自动触发走 `command`（传入 `{markdownFile}` / `{jsonFile}`）；对话窗口直接审改走 `copy` 零配置 |
+| **WorkBuddy** / **豆包工作** | `copy` 或 `webhook` | 对话式工作台直接用 `copy` 一键复制 Markdown/JSON 粘贴；接入自动化机器人或工作流时走 `webhook` |
+| **n8n / Dify / 飞书 / Slack 等** | `webhook` | 向自定义接收端发送 `POST` JSON（`{ dispatchId, markdown, json }`） |
 
 ```sh
 cp review-studio.config.example.json review-studio.config.json
@@ -65,7 +90,7 @@ cp review-studio.config.example.json review-studio.config.json
 
 ### 模式 1：纯复制模式（`copy`，零配置）
 
-未安装 Orca 且未指定适配器时，`auto` 会自动回退为 `copy`。点击「批量处理修改单」可一键复制或导出结构化 Markdown / JSON，粘贴给任何网页或客户端 AI。
+未安装 Orca 且未指定适配器时，`auto` 会自动回退为 `copy`。点击「批量处理修改单」可一键复制或导出结构化 Markdown / JSON（内含时间点、帧号、修改意见与本机圈选截图路径），直接粘贴给 **WorkBuddy**、**豆包工作**、**Antigravity**、**Hermes** 或任意网页/桌面端 AI 智能体即可开工。
 
 ```json
 {
@@ -118,12 +143,12 @@ cp review-studio.config.example.json review-studio.config.json
 }
 ```
 
-**示例 C — OpenClaw 或自定义脚本（读取 JSON 修改单文件）**
+**示例 C — Hermes / Antigravity 或自定义脚本（读取 JSON 与 Markdown 修改单文件）**
 
 ```json
 {
   "adapter": "command",
-  "target": "my-script",
+  "target": "my-agent-hook",
   "command": {
     "file": "/absolute/path/to/dispatch-hook.sh",
     "args": ["--order", "{jsonFile}", "--markdown", "{markdownFile}"],
@@ -135,7 +160,7 @@ cp review-studio.config.example.json review-studio.config.json
 
 ### 模式 4：HTTP Webhook（`webhook`）
 
-向 n8n、Dify、飞书/Slack 机器人或自建服务发送 `POST` 请求，JSON 请求体为 `{ dispatchId, markdown, json }`。为防止密钥写入仓库或配置，请只写环境变量名：
+向 **WorkBuddy / 豆包工作** 关联工作流、n8n、Dify、飞书/Slack 机器人或自建服务发送 `POST` 请求，JSON 请求体为 `{ dispatchId, markdown, json }`。为防止密钥写入仓库或配置，请只写环境变量名：
 
 ```json
 {
