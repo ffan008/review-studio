@@ -41,6 +41,8 @@ db.exec(`
 const get = (sql, ...params) => db.prepare(sql).get(...params)
 const all = (sql, ...params) => db.prepare(sql).all(...params)
 const run = (sql, ...params) => db.prepare(sql).run(...params)
+if (!all('PRAGMA table_info(notes)').some(col => col.name === 'box')) db.exec('ALTER TABLE notes ADD COLUMN box TEXT')
+const parseNote = row => row ? { ...row, box: row.box ? JSON.parse(row.box) : null } : row
 function transaction(fn) {
   db.exec('BEGIN IMMEDIATE')
   try {
@@ -75,11 +77,11 @@ export async function addVersion(input) {
   return getVersion(id)
 }
 export function getNote(id) {
-  const note = get('SELECT * FROM notes WHERE id=?', id)
+  const note = parseNote(get('SELECT * FROM notes WHERE id=?', id))
   check(note, '标注不存在', 404)
   return note
 }
-export const notesFor = id => all('SELECT * FROM notes WHERE versionId=? ORDER BY start, rowid', id)
+export const notesFor = id => all('SELECT * FROM notes WHERE versionId=? ORDER BY start, rowid', id).map(parseNote)
 export const pending = id => get('SELECT * FROM sending WHERE versionId=?', id)
 export const lastBot = () => get('SELECT bot FROM history ORDER BY rowid DESC LIMIT 1')?.bot
 export function details(id) {
@@ -101,6 +103,15 @@ export function removeNote(id, revision) {
     return { id }
   })
 }
+function validateBox(box) {
+  if (box == null) return null
+  check(typeof box === 'object' && !Array.isArray(box), '圈选框坐标格式无效')
+  const { x, y, w, h } = box
+  check([x, y, w, h].every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1),
+    '圈选框归一化坐标需在 0–1 之间')
+  check(w > 0 && h > 0 && x + w <= 1 + 1e-6 && y + h <= 1 + 1e-6, '圈选框范围超出画面')
+  return { x, y, w, h }
+}
 export async function saveNote(versionId, input, previous = null) {
   const v = getVersion(versionId)
   writable(versionId)
@@ -112,27 +123,31 @@ export async function saveNote(versionId, input, previous = null) {
   check(typeof n.comment === 'string' && n.comment.trim() && n.comment.length <= 4000 && !n.comment.includes('\0'), '请填写 1 至 4000 字的具体意见')
   const comment = n.comment.trim()
   let snapshot = previous?.snapshot || null, shotFrame = previous?.snapshotFrame ?? null
-  if (input.clearSnapshot) { snapshot = null; shotFrame = null }
+  let box = previous?.box ?? null
+  if (input.clearSnapshot) { snapshot = null; shotFrame = null; box = null }
+  check(input.box == null || input.png, '圈选框坐标需与圈选截图一同保存')
   if (input.png) {
     shotFrame = input.snapshotFrame
     check(frame(shotFrame) && shotFrame >= n.start && shotFrame <= (n.end ?? n.start), '截图帧需在标注范围内')
+    box = validateBox(input.box)
     snapshot = await savePng(input.png, v)
   }
   try {
     check(!snapshot || (shotFrame >= n.start && shotFrame <= (n.end ?? n.start)), '原截图超出新范围，请清除截图')
     return transaction(() => {
       writable(versionId)
-      const values = [n.start, n.end ?? null, n.priority, n.category, comment, snapshot, shotFrame]
+      const values = [n.start, n.end ?? null, n.priority, n.category, comment, snapshot, shotFrame,
+        box ? JSON.stringify(box) : null]
       if (previous) {
         matches(id, input.revision)
         const changed = input.png || input.clearSnapshot || ['start','end','priority','category','comment'].some(k => previous[k] !== n[k])
         const status = input.status ?? (changed ? '待发送' : previous.status)
         check(status === '待发送' || status === '已解决' || (!changed && status === previous.status), '状态无效')
         run(`UPDATE notes SET start=?, end=?, priority=?, category=?, comment=?, snapshot=?,
-          snapshotFrame=?, status=?, revision=revision+1 WHERE id=?`, ...values, status, id)
+          snapshotFrame=?, box=?, status=?, revision=revision+1 WHERE id=?`, ...values, status, id)
       } else {
-        run(`INSERT INTO notes(id,versionId,start,end,priority,category,comment,snapshot,snapshotFrame,created)
-          VALUES(?,?,?,?,?,?,?,?,?,?)`, id, versionId, ...values, new Date().toISOString())
+        run(`INSERT INTO notes(id,versionId,start,end,priority,category,comment,snapshot,snapshotFrame,box,created)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?)`, id, versionId, ...values, new Date().toISOString())
       }
       return getNote(id)
     })

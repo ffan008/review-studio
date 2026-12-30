@@ -74,6 +74,7 @@ async function crud(v1,v2) {
   await api(endpoint,note(3,2),400)
   await api(endpoint,{...note(1),category:'错误'},400)
   await api(endpoint,{...note(2),png:'data:image/png;base64,YQ==',snapshotFrame:2},400)
+  await api(endpoint,{...note(2),box:{x:0.1,y:0.1,w:0.2,h:0.2}},400)
   for (const n of [a,b]) {
     const key='notes/'+n.id
     await api(key,{revision:1,status:'已派发'},400,'PATCH')
@@ -100,6 +101,10 @@ async function dry(v) {
       notes[0].comment,notes[1].snapshot,'00:01.3 f039','00:02.1 f062']) assert(md.includes(value),'缺失 '+value)
   assert.equal(json.notes[1].snapshot,notes[1].snapshot)
   assert.equal(json.notes[1].endFrame,62)
+  assert.equal(json.notes[0].box,null)
+  assert.deepEqual(json.notes[1].box,notes[1].box)
+  assert(notes[1].box && md.includes('圈选框（归一化 x, y, w, h）：' +
+    [notes[1].box.x,notes[1].box.y,notes[1].box.w,notes[1].box.h].join(', ')))
   assert.equal(json.count,3)
   assert.deepEqual(order.command,[fake,'orchestration','send','--to','bot:editor-agent','--type','handoff','--priority','high',
     '--subject',json.subject,'--body-file',order.mdPath,'--json'])

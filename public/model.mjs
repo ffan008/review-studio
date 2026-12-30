@@ -19,7 +19,8 @@ export function buildOrder(v, notes, bot, adapter = 'orca') {
   const entries = notes.map(n => ({
     id: n.id, start: stamp(v, n.start), end: n.end == null ? null : stamp(v, n.end),
     startFrame: n.start, endFrame: n.end, category: n.category, priority: n.priority,
-    comment: n.comment, snapshot: n.snapshot, snapshotFrame: n.snapshotFrame
+    comment: n.comment, snapshot: n.snapshot, snapshotFrame: n.snapshotFrame,
+    box: n.box && typeof n.box === 'object' ? n.box : null
   }))
   const json = { subject, title, version, versionId: id, path, projectId, timelineId, item,
     bot, adapter, editorBot, fps, fpsRatio, count: notes.length, notes: entries }
@@ -31,6 +32,8 @@ export function buildOrder(v, notes, bot, adapter = 'orca') {
     lines.push('## ' + (index + 1) + '. ' + n.start + (n.end == null ? '' : ' → ' + n.end),
       '【' + n.priority + '】' + n.category, '', ...n.comment.split('\n').map(line => '> ' + line))
     if (n.snapshot) lines.push('', '圈选截图（' + frameName(n.snapshotFrame) + '）：' + n.snapshot)
+    if (n.box) lines.push('', '圈选框（归一化 x, y, w, h）：' +
+      [n.box.x, n.box.y, n.box.w, n.box.h].join(', '))
     lines.push('')
   })
   return { subject, json, markdown: lines.join('\n') }

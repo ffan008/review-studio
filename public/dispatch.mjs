@@ -33,6 +33,8 @@ function renderOrder(notes,bot) {
       shot.title = n.snapshot
       section.append(shot)
     }
+    if (n.box) section.append(el('p','hint','圈选框（归一化 x, y, w, h）：' +
+      [n.box.x, n.box.y, n.box.w, n.box.h].join(', ')))
     sheet.append(section)
   })
 }

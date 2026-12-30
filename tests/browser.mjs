@@ -120,6 +120,10 @@ export async function runBrowser({page,origin,v1,v2,sample,dir,get,screenshots})
   const shot=(await get(key)).notes[1]
   assert.equal(shot.snapshotFrame,39)
   assert(shot.snapshot.startsWith(join(dir,'snapshots')+'/'))
+  assert.equal((await get(key)).notes[0].box,null)
+  for(const [k,expected] of Object.entries({x:.24,y:.535,w:.53,h:.344})) {
+    assert(typeof shot.box?.[k]==='number' && Math.abs(shot.box[k]-expected)<.004,'box '+k+' '+JSON.stringify(shot.box))
+  }
   const png=await readFile(shot.snapshot)
   assert.equal(png.readUInt32BE(16),720)
   assert.equal(png.readUInt32BE(20),1280)

@@ -148,6 +148,22 @@ function point(e) {
   const box = canvas.getBoundingClientRect()
   return [(e.clientX - box.left) * canvas.width / box.width, (e.clientY - box.top) * canvas.height / box.height]
 }
+export function selectionBox() {
+  if (!shapes.length) return null
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  for (const { points } of shapes) for (const [rawX, rawY] of points) {
+    const x = Math.min(v.width, Math.max(0, rawX)), y = Math.min(v.height, Math.max(0, rawY))
+    if (x < minX) minX = x
+    if (y < minY) minY = y
+    if (x > maxX) maxX = x
+    if (y > maxY) maxY = y
+  }
+  const round = n => Math.round(n * 10000) / 10000
+  const x = round(minX / v.width), y = round(minY / v.height)
+  const w = Math.min(round((maxX - minX) / v.width), round(1 - x))
+  const h = Math.min(round((maxY - minY) / v.height), round(1 - y))
+  return { x, y, w, h }
+}
 export function composite() {
   if (!hasDrawing()) return {}
   if (video.readyState < 2 || video.seeking || frame() !== frameOfDrawing) throw new Error('请等待画面定位完成再保存')
@@ -157,7 +173,7 @@ export function composite() {
   const context = output.getContext('2d')
   context.drawImage(video,0,0,v.width,v.height)
   context.drawImage(canvas,0,0)
-  return { png:output.toDataURL('image/png'), snapshotFrame:frameOfDrawing }
+  return { png:output.toDataURL('image/png'), snapshotFrame:frameOfDrawing, box:selectionBox() }
 }
 export function loadPlayer(version) {
   v = version
