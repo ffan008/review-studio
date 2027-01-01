@@ -273,13 +273,19 @@ export function initPlayer(callbacks) {
   }
   canvas.onpointercancel = () => { stroke = null; paint() }
   document.addEventListener('keydown', e => {
-    if (!v || $('dialog[open]') || e.isComposing) return
+    if ($('dialog[open]') || e.isComposing) return
+    const inScript = document.body.classList.contains('scriptMode')
     if (e.key === 'Escape') {
-      if (tool !== 'move') chooseTool('move')
+      if (!inScript && tool !== 'move') chooseTool('move')
       else hooks.cancel()
       return
     }
     if (e.target.closest('input,textarea,select,[contenteditable]') && e.target !== $('#seek')) return
+    if (inScript) {
+      if (!e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyM') { e.preventDefault(); hooks.add() }
+      return
+    }
+    if (!v) return
     if ((e.metaKey || e.ctrlKey) && e.code === 'KeyZ') { e.preventDefault(); undo(); return }
     if (e.altKey || e.ctrlKey || e.metaKey) return
     const keys = { Space:safe(toggle), Comma:() => seek(frame()-1), Period:() => seek(frame()+1),

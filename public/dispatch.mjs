@@ -1,5 +1,5 @@
 import { $, $$, el, icon, api, options, toast, flash, safe } from './ui.mjs'
-import { interval, buildOrder } from './model.mjs'
+import { interval, buildOrder, isScript, pad } from './model.mjs'
 import { pause } from './player.mjs'
 
 const modal = $('#dispatchModal'), history = $('#historyModal')
@@ -7,6 +7,7 @@ let hooks, busy = false, chosen, generation = 0, markdown, serialized, mode
 const items = () => hooks.pending().filter(n => chosen.has(n.id))
 function renderOrder(notes,bot) {
   const { version } = hooks.get()
+  const script = isScript(version)
   const order = buildOrder(version, notes, bot, mode)
   markdown = order.markdown
   serialized = JSON.stringify(order.json,null,2)
@@ -17,23 +18,35 @@ function renderOrder(notes,bot) {
   const meta = el('div','sheetMeta')
   const media = el('p','fileName',version.path.split(/[\\/]/).pop())
   media.title = version.path
-  meta.append(media,el('p','','ChatCut projectId　' + (version.projectId || '—') +
-    '　　 timelineId　' + (version.timelineId || '—') + '　　 item　' + (version.item ?? '—')),
-    el('p','',(mode === 'orca' ? '接收 Bot　' : '目标　') + (bot || '未指定') + '　　 ' + version.fpsRatio + ' fps　　 共 ' + notes.length + ' 条'))
-  sheet.append(meta, el('p','instructions','请按以下意见修改，保留原成片并输出新版本。'))
+  if (script) {
+    meta.append(media,
+      el('p','','脚本路径　' + version.path),
+      el('p','',(mode === 'orca' ? '接收 Bot　' : '目标　') + (bot || '未指定') + '　　 item　' + (version.item ?? '—') + '　　 共 ' + notes.length + ' 条'))
+    sheet.append(meta, el('p','instructions','请按以下分镜意见修订脚本，保留原稿并输出新版本。'))
+  } else {
+    meta.append(media,el('p','','ChatCut projectId　' + (version.projectId || '—') +
+      '　　 timelineId　' + (version.timelineId || '—') + '　　 item　' + (version.item ?? '—')),
+      el('p','',(mode === 'orca' ? '接收 Bot　' : '目标　') + (bot || '未指定') + '　　 ' + version.fpsRatio + ' fps　　 共 ' + notes.length + ' 条'))
+    sheet.append(meta, el('p','instructions','请按以下意见修改，保留原成片并输出新版本。'))
+  }
   order.json.notes.forEach((n,index) => {
     const section = el('section','sheetNote')
     const heading = el('div','choiceMeta')
-    heading.append(el('b','num',String(index+1).padStart(2,'0')),el('span','tc',n.start + (n.end ? ' → ' + n.end : '')),
+    const tcText = script
+      ? [n.segmentIndex ? '#' + pad(n.segmentIndex) : '整稿', n.segmentTime || '—', n.segmentTitle || '整稿意见'].join('｜')
+      : n.start + (n.end ? ' → ' + n.end : '')
+    heading.append(el('b','num',String(index+1).padStart(2,'0')),el('span','tc',tcText),
       el('span','spacer'),el('span',n.priority === '必改' ? 'tag must' : 'tag suggest',n.priority),el('span','category',n.category))
-    section.append(heading,el('p','',n.comment))
-    if (n.snapshot) {
+    section.append(heading)
+    if (script && n.quote) section.append(el('blockquote','quoteRef',n.quote))
+    section.append(el('p','',n.comment))
+    if (!script && n.snapshot) {
       const shot = el('div','shotPath')
       shot.append(icon('image'),el('span','','圈选截图 · f' + String(n.snapshotFrame).padStart(3,'0') + ' · PNG'))
       shot.title = n.snapshot
       section.append(shot)
     }
-    if (n.box) section.append(el('p','hint','圈选框（归一化 x, y, w, h）：' +
+    if (!script && n.box) section.append(el('p','hint','圈选框（归一化 x, y, w, h）：' +
       [n.box.x, n.box.y, n.box.w, n.box.h].join(', ')))
     sheet.append(section)
   })
@@ -77,7 +90,9 @@ async function open() {
     const meta = el('div','choiceMeta')
     meta.append(el('span',n.priority === '必改' ? 'tag must' : 'tag suggest',n.priority),
       el('span','category',n.category))
-    content.append(el('span','tc',interval(version,n)),el('p','',n.comment),meta)
+    content.append(el('span','tc',interval(version,n)))
+    if (isScript(version) && n.quote) content.append(el('blockquote','quoteRef',n.quote))
+    content.append(el('p','',n.comment),meta)
     row.append(input,content)
     return row
   }))

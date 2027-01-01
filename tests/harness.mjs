@@ -28,7 +28,7 @@ export async function setup() {
   await mkdir(dir,{recursive:true})
   await mkdir(join(root,'tests'))
   for(const name of ['server.mjs','cli.mjs','config.mjs','db.mjs','dispatch.mjs','adapters.mjs',
-    'orca.mjs','media.mjs','agent-config.mjs','start.sh','public','tests/fake-orca.mjs','tests/fake-command.mjs']) {
+    'orca.mjs','media.mjs','script-parser.mjs','agent-config.mjs','start.sh','public','tests/fake-orca.mjs','tests/fake-command.mjs']) {
     await cp(join(sourceRoot,name),join(root,name),{recursive:true})
   }
 }

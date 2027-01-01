@@ -5,7 +5,8 @@ import { lstatSync } from 'node:fs'
 import { unlink } from 'node:fs/promises'
 import { data, check, field } from './config.mjs'
 import { probe, savePng } from './media.mjs'
-import { lastFrame, categories, priorities } from './public/model.mjs'
+import { readScriptBundle } from './script-parser.mjs'
+import { lastFrame, categories, scriptCategories, priorities } from './public/model.mjs'
 
 const file = join(data, 'review.sqlite')
 for (const suffix of ['', '-wal', '-shm', '-journal']) {
@@ -42,6 +43,24 @@ const get = (sql, ...params) => db.prepare(sql).get(...params)
 const all = (sql, ...params) => db.prepare(sql).all(...params)
 const run = (sql, ...params) => db.prepare(sql).run(...params)
 if (!all('PRAGMA table_info(notes)').some(col => col.name === 'box')) db.exec('ALTER TABLE notes ADD COLUMN box TEXT')
+for (const [table, col, def] of [
+  ['versions', 'kind', "TEXT DEFAULT 'video'"],
+  ['versions', 'bundleDir', 'TEXT'],
+  ['versions', 'storyboardJson', 'TEXT'],
+  ['versions', 'assetsJson', 'TEXT'],
+  ['notes', 'segmentIndex', 'INTEGER'],
+  ['notes', 'segmentTime', 'TEXT'],
+  ['notes', 'segmentTitle', 'TEXT'],
+  ['notes', 'quote', 'TEXT'],
+]) {
+  if (!all(`PRAGMA table_info(${table})`).some(c => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`)
+}
+const parseVersion = row => row ? {
+  ...row,
+  kind: row.kind || 'video',
+  storyboard: row.storyboardJson ? JSON.parse(row.storyboardJson) : null,
+  assets: row.assetsJson ? JSON.parse(row.assetsJson) : [],
+} : row
 const parseNote = row => row ? { ...row, box: row.box ? JSON.parse(row.box) : null } : row
 function transaction(fn) {
   db.exec('BEGIN IMMEDIATE')
@@ -52,14 +71,14 @@ function transaction(fn) {
   } catch (err) { db.exec('ROLLBACK'); throw err }
 }
 export function getVersion(id) {
-  const v = get('SELECT * FROM versions WHERE id=?', id)
+  const v = parseVersion(get('SELECT * FROM versions WHERE id=?', id))
   check(v, '版本不存在', 404)
   return v
 }
 export function listVersions() {
-  return all('SELECT id,title,version,created FROM versions ORDER BY rowid DESC')
+  return all("SELECT id,title,version,COALESCE(kind,'video') AS kind,created FROM versions ORDER BY rowid DESC")
 }
-export async function addVersion(input) {
+function parseCommonMeta(input) {
   const title = field(input.title, '标题', 140, true)
   const version = field(input.version ?? 'v1', '版本号', 30, true)
   const editor = field(input.editorBot, '编辑 Bot')
@@ -67,12 +86,31 @@ export async function addVersion(input) {
   const timeline = field(input.timelineId, '时间线 ID', 256)
   const item = input.item == null || input.item === '' ? null : Number(input.item)
   check(item == null || (/^\d+$/.test(String(input.item)) && Number.isSafeInteger(item) && item >= 0), 'item 须为非负整数')
+  return { title, version, editor, project, timeline, item }
+}
+export async function addVersion(input) {
+  const { title, version, editor, project, timeline, item } = parseCommonMeta(input)
   const m = await probe(input.path)
   const id = randomUUID()
-  const result = run(`INSERT INTO versions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  const result = run(`INSERT INTO versions(
+      id,title,version,editorBot,projectId,timelineId,item,path,signature,size,width,height,duration,fps,fpsRatio,videoCodec,audioCodec,created,kind
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'video')
     ON CONFLICT(title,version) DO NOTHING`, id, title, version, editor, project, timeline, item,
     m.path, m.signature, m.size, m.width, m.height, m.duration, m.fps, m.fpsRatio,
     m.videoCodec, m.audioCodec, new Date().toISOString())
+  check(result.changes, '该项目已有同名版本，请换一个版本号', 409)
+  return getVersion(id)
+}
+export async function addScriptVersion(input) {
+  const { title, version, editor, project, timeline, item } = parseCommonMeta(input)
+  const bundle = await readScriptBundle(input.path, input.bundleDir || null)
+  const id = randomUUID()
+  const result = run(`INSERT INTO versions(
+      id,title,version,editorBot,projectId,timelineId,item,path,signature,size,created,kind,bundleDir,storyboardJson,assetsJson
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,'script',?,?,?)
+    ON CONFLICT(title,version) DO NOTHING`, id, title, version, editor, project, timeline, item,
+    bundle.path, bundle.signature, bundle.size, new Date().toISOString(),
+    bundle.bundleDir, JSON.stringify(bundle.storyboard), JSON.stringify(bundle.assets))
   check(result.changes, '该项目已有同名版本，请换一个版本号', 409)
   return getVersion(id)
 }
@@ -81,7 +119,11 @@ export function getNote(id) {
   check(note, '标注不存在', 404)
   return note
 }
-export const notesFor = id => all('SELECT * FROM notes WHERE versionId=? ORDER BY start, rowid', id).map(parseNote)
+export const notesFor = id => {
+  const v = get('SELECT kind FROM versions WHERE id=?', id)
+  const order = v?.kind === 'script' ? 'COALESCE(segmentIndex, 999999), rowid' : 'start, rowid'
+  return all(`SELECT * FROM notes WHERE versionId=? ORDER BY ${order}`, id).map(parseNote)
+}
 export const pending = id => get('SELECT * FROM sending WHERE versionId=?', id)
 export const lastBot = () => get('SELECT bot FROM history ORDER BY rowid DESC LIMIT 1')?.bot
 export function details(id) {
@@ -117,6 +159,36 @@ export async function saveNote(versionId, input, previous = null) {
   writable(versionId)
   const n = { ...previous, ...input }
   const id = previous?.id || randomUUID()
+  if (v.kind === 'script') {
+    const segIdx = n.segmentIndex == null || n.segmentIndex === '' ? 0 : Number(n.segmentIndex)
+    const segs = v.storyboard?.segments || []
+    check(Number.isSafeInteger(segIdx) && segIdx >= 0 && segIdx <= segs.length, '分镜段落序号无效')
+    const seg = segIdx > 0 ? segs[segIdx - 1] : null
+    const segTime = seg ? seg.time : ''
+    const segTitle = seg ? seg.title : '整稿意见'
+    check(scriptCategories.includes(n.category) && priorities.includes(n.priority), '分类或优先级无效')
+    check(typeof n.comment === 'string' && n.comment.trim() && n.comment.length <= 4000 && !n.comment.includes('\0'), '请填写 1 至 4000 字的具体意见')
+    const quote = n.quote == null ? '' : String(n.quote).trim()
+    check(quote.length <= 1000 && !quote.includes('\0'), '原句引用过长或含非法字符')
+    const comment = n.comment.trim()
+    return transaction(() => {
+      writable(versionId)
+      const values = [segIdx, null, n.priority, n.category, comment, segIdx, segTime, segTitle, quote]
+      if (previous) {
+        matches(id, input.revision)
+        const changed = ['segmentIndex','priority','category','comment','quote'].some(k => (previous[k] ?? '') !== (k === 'segmentIndex' ? segIdx : k === 'comment' ? comment : k === 'quote' ? quote : n[k]))
+        const status = input.status ?? (changed ? '待发送' : previous.status)
+        check(status === '待发送' || status === '已解决' || (!changed && status === previous.status), '状态无效')
+        run(`UPDATE notes SET start=?, end=?, priority=?, category=?, comment=?,
+          segmentIndex=?, segmentTime=?, segmentTitle=?, quote=?, status=?, revision=revision+1 WHERE id=?`,
+          ...values, status, id)
+      } else {
+        run(`INSERT INTO notes(id,versionId,start,end,priority,category,comment,segmentIndex,segmentTime,segmentTitle,quote,created)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, id, versionId, ...values, new Date().toISOString())
+      }
+      return getNote(id)
+    })
+  }
   const frame = value => Number.isSafeInteger(value) && value >= 0 && value <= lastFrame(v)
   check(frame(n.start) && (n.end == null || (frame(n.end) && n.end > n.start)), '请检查入点和出点的帧号')
   check(categories.includes(n.category) && priorities.includes(n.priority), '分类或优先级无效')

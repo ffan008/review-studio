@@ -277,3 +277,78 @@ pre { font:13px/1.8 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;colo
 .sheetMeta .fileName,.shotPath span { overflow-wrap:anywhere }
 .orderHead button { padding:0 6px }
 #dryInfo { max-height:96px;overflow:auto }
+
+/* --- 脚本与分镜审校视图 --- */
+.kindTabs { display:inline-flex;padding:3px;gap:3px;background:#101116;border:1px solid #2b2d35;border-radius:8px;flex:none;margin-left:8px }
+.kindTabs button { min-height:27px;padding:0 10px;border:0;background:transparent;color:#949aab;font-size:12px;border-radius:6px }
+.kindTabs button.on { background:#323440;color:#f1f1f9 }
+.kindTabs button:hover { color:#eee }
+#scriptStage { display:flex;flex-direction:column;min-width:0;min-height:0;background:radial-gradient(ellipse at 50% 0%,#191b23 0%,#101115 55%);overflow:auto }
+.scriptHead { padding:20px 26px 0;border-bottom:1px solid var(--line);background:#15171d;flex:none }
+.cardHead { align-items:flex-start;gap:8px }
+.cardHead .tc { min-width:0;overflow-wrap:anywhere }
+.scriptTitleRow { display:flex;align-items:flex-start;justify-content:space-between;gap:18px }
+.scriptTitleText { min-width:0;flex:1 }
+.scriptTitleText h2 { font-size:20px;line-height:1.35;color:var(--ink) }
+.scriptSpec { margin-top:7px;font-size:12.5px;line-height:1.6;color:#b2b6c7 }
+.miniCovers { display:flex;gap:8px;flex:none }
+.miniCover { flex-direction:column;gap:3px;padding:4px;min-height:0;border-radius:8px;background:#1f2129;border:1px solid #353844 }
+.miniCover img { height:54px;width:auto;display:block;border-radius:4px;object-fit:cover }
+.miniCover span { font:10px var(--mono);color:#a8adbe }
+.scriptMeta { display:flex;flex-wrap:wrap;gap:6px;margin-top:12px }
+.metaPill { padding:3px 9px;border-radius:6px;background:#22242d;border:1px solid #313440;font-size:11.5px;line-height:1.5;color:#c2c6d4 }
+.scriptTabs { display:flex;align-items:center;gap:6px;margin-top:14px }
+.scriptTabs > button:not(.segAdd) { min-height:36px;padding:0 13px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:#999eaf;font-size:13px }
+.scriptTabs > button.on { color:var(--ink);border-bottom-color:var(--accent);font-weight:600 }
+.scriptTabs > button:not(.segAdd):hover { background:none;color:#edf0f8 }
+.scriptBody { padding:20px 26px 36px;display:flex;flex-direction:column;gap:16px }
+.segFlow { display:flex;flex-direction:column;gap:14px }
+.scriptNotice { padding:10px 14px;border-radius:8px;background:#2b2738;border:1px solid #494168;color:#cdc3f6;font-size:12.5px }
+.segCard { padding:16px 18px;border-radius:12px;background:#1a1c23;border:1px solid #2e303a;cursor:pointer;transition:border-color .14s,background .14s }
+.segCard:hover { border-color:#4f5364;background:#1e2029 }
+.segCard.active { border-color:#9c89ec;background:#242136;box-shadow:inset 0 0 0 1px #9682ff33 }
+.segHead { display:flex;align-items:center;gap:10px;flex-wrap:wrap }
+.segNum { display:inline-grid;place-items:center;min-width:24px;height:22px;padding:0 5px;border-radius:5px;background:#2e2943;color:#c8bbff;font:600 11px var(--mono) }
+.segTitle { font-size:15px;font-weight:600;color:var(--ink) }
+.segBadge { padding:2px 7px;border-radius:999px;background:#3a315a;color:#d6cbff;font-size:11px;font-weight:600 }
+.segAdd { min-height:27px;padding:0 9px;font-size:12px;color:#bdb0ff }
+.segTags { display:flex;flex-wrap:wrap;gap:6px;margin-top:10px }
+.segTag { font-size:11px;line-height:20px;padding:0 7px;border-radius:4px;background:#2d303c;color:#c8cddb }
+.segTag.live { background:#3a2b28;color:#ffb198 }
+.segTag.screen { background:#233339;color:#8edde4 }
+.segTag.shot { background:#2b3141;color:#a8c5ff }
+.segTag.mg { background:#312842;color:#cfb8ff }
+.segTag.media { background:#2c362c;color:#a6e0b3 }
+.segVo { margin-top:11px;font-size:15.5px;line-height:1.75;color:#f3f4fa;white-space:pre-wrap;user-select:text;cursor:text }
+.segDir { margin-top:10px;padding:9px 12px;border-radius:8px;background:#13151b;border-left:2px solid #594f82;font-size:12.5px;line-height:1.65;color:#b4b8c8;user-select:text;cursor:text }
+.segDirLabel { display:inline-block;margin-bottom:3px;font-size:10.5px;font-weight:700;letter-spacing:.06em;color:#a99bff }
+.scriptBlock { padding:16px 18px;border-radius:12px;background:#171920;border:1px solid #2d303a }
+.scriptBlock h3 { font-size:14px;color:var(--ink);margin-bottom:12px }
+.tableWrap { overflow:auto }
+.matTable { width:100%;border-collapse:collapse;font-size:12.5px }
+.matTable th,.matTable td { padding:9px 11px;border-top:1px solid #2a2c36;text-align:left;vertical-align:top;line-height:1.55 }
+.matTable th { color:#a8adbe;font-weight:600;background:#12141a;border-top:none }
+.checkList { margin:0;padding-left:18px;display:grid;gap:6px;font-size:12.5px;color:#b8bdcb;line-height:1.6 }
+.coverGrid { display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px }
+.coverCard { margin:0;padding:10px;border-radius:10px;background:#111319;border:1px solid #2c2f3a }
+.coverCard img { width:100%;max-height:380px;object-fit:contain;border-radius:6px;cursor:zoom-in;display:block;background:#090a0e }
+.coverCard figcaption { margin-top:8px;font:11.5px var(--mono);color:#a8adbe;text-align:center }
+.assetHeader { font:600 12.5px var(--mono);color:#bdb0ff }
+.assetText { margin-top:8px;font:13px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;white-space:pre-wrap }
+.refDoc { border-top:1px solid #2a2c36;padding:8px 0 }
+.refDoc summary { font-weight:600;color:#d6d8e4 }
+.cardBodyWrap { flex:1;min-width:0 }
+.quoteRef { margin:0 0 8px;padding:6px 10px;border-left:2px solid var(--accent);background:#ffffff08;border-radius:0 6px 6px 0;font-size:12px;line-height:1.55;color:#c9c1f0;white-space:pre-wrap;overflow-wrap:anywhere }
+.quoteLine { padding:9px 11px;border-radius:8px;background:#262336;border:1px solid #48406b;display:grid;gap:6px }
+.quoteLabel { font-size:11px;font-weight:600;color:var(--accent) }
+.quoteLine blockquote { margin:0;font-size:12.5px;line-height:1.55;color:#ece9f9;white-space:pre-wrap;overflow-wrap:anywhere }
+.quoteLine button { justify-self:end;min-height:24px;padding:0 8px;font-size:11.5px }
+#quotePop { position:fixed;z-index:30;min-height:30px;padding:0 11px;border-radius:999px;background:#a998ff;color:#191430;border:0;font-size:12px;font-weight:700;box-shadow:0 6px 20px #0008 }
+#quotePop:hover { background:#c6bbff }
+@media(max-width:900px) {
+  .kindTabs { margin-left:0 }
+  .scriptHead { padding:14px 16px 0 }
+  .scriptBody { padding:14px 16px 28px }
+  .scriptTitleRow { flex-direction:column }
+  .miniCovers { align-self:flex-start }
+}

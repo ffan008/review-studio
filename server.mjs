@@ -1,13 +1,15 @@
 import { createServer } from 'node:http'
 import { readFile, unlink } from 'node:fs/promises'
 import { constants } from 'node:fs'
-import { join } from 'node:path'
+import { join, extname } from 'node:path'
+import { pipeline } from 'node:stream/promises'
 import { check, port, root, uuid, verifyDirectory } from './config.mjs'
-import { addVersion, listVersions, details, getNote, getVersion, saveNote, removeNote, orderRecord } from './db.mjs'
+import { addVersion, addScriptVersion, listVersions, details, getNote, getVersion, saveNote, removeNote, orderRecord } from './db.mjs'
 import { streamVideo, servePng, receiveUpload } from './media.mjs'
+import { openSafeFile, imageExts, textExts, assetMime } from './script-parser.mjs'
 import { bots, dispatch, recover } from './dispatch.mjs'
 
-const assets = new Map(['index.html','studio.css','app.mjs','model.mjs','player.mjs','dispatch.mjs','ui.mjs','mark.svg'].map(name =>
+const assets = new Map(['index.html','studio.css','app.mjs','model.mjs','player.mjs','script.mjs','dispatch.mjs','ui.mjs','mark.svg'].map(name =>
   ['/' + name, name]))
 const mime = { html:'text/html', mjs:'text/javascript', css:'text/css', svg:'image/svg+xml' }
 const origins = new Set(['127.0.0.1','localhost'].map(host => host + (port === 80 ? '' : ':' + port)))
@@ -54,6 +56,10 @@ async function route(req, res) {
     if (pathname === '/api/bots') return json(res, await bots())
   }
   if (method === 'POST' && pathname === '/api/versions') return json(res, await addVersion(await body(req)), 201)
+  if (method === 'POST' && pathname === '/api/scripts') {
+    const data = await body(req)
+    return json(res, await addScriptVersion({ ...data, path: data.path, bundleDir: data.bundleDir || data.dir || null }), 201)
+  }
   if (method === 'POST' && pathname === '/api/upload') {
     const path = await receiveUpload(req, searchParams.get('name'))
     let version
@@ -61,7 +67,7 @@ async function route(req, res) {
     catch (err) { await unlink(path).catch(() => {}); throw err }
     return json(res, version, 201)
   }
-  const [, base, entity, id, action, ...rest] = pathname.split('/')
+  const [, base, entity, id, action, extra, ...rest] = pathname.split('/')
   if (read && uuid.test(entity) && id == null) {
     if (base === 'media') return streamVideo(req, res, getVersion(entity))
     if (base === 'snapshot') return servePng(res, getNote(entity).snapshot)
@@ -69,18 +75,34 @@ async function route(req, res) {
   if (base === 'api' && uuid.test(id) && !rest.length) {
     if (entity === 'versions') {
       if (read && !action) return json(res, details(id))
-      if (method === 'POST' && action === 'notes') return json(res, await saveNote(id, await body(req)), 201)
-      if (method === 'POST' && action === 'dispatch') return json(res, await dispatch(id, await body(req)))
-      if (method === 'POST' && action === 'recover') return json(res, await recover(id, await body(req)))
+      if (read && action === 'asset' && /^[a-f0-9]{12}$/.test(extra || '')) {
+        const v = getVersion(id)
+        check(v.kind === 'script' && v.bundleDir, '附件不存在', 404)
+        const asset = (v.assets || []).find(a => a.key === extra)
+        check(asset, '附件不存在', 404)
+        const target = join(v.bundleDir, asset.relPath)
+        const ext = extname(target).toLowerCase()
+        const allowed = asset.type === 'markdown' ? textExts : imageExts
+        const opened = await openSafeFile(target, allowed, v.bundleDir)
+        try {
+          res.writeHead(200, { 'Content-Type': assetMime[ext], 'Content-Length': opened.size })
+          if (req.method === 'HEAD') return res.end()
+          await pipeline(opened.handle.createReadStream({ start: 0, autoClose: false }), res)
+          return
+        } finally { await opened.handle.close() }
+      }
+      if (method === 'POST' && action === 'notes' && !extra) return json(res, await saveNote(id, await body(req)), 201)
+      if (method === 'POST' && action === 'dispatch' && !extra) return json(res, await dispatch(id, await body(req)))
+      if (method === 'POST' && action === 'recover' && !extra) return json(res, await recover(id, await body(req)))
     }
-    if (entity === 'notes' && !action) {
+    if (entity === 'notes' && !action && !extra) {
       if (method === 'PATCH') {
         const data = await body(req), prev = getNote(id)
         return json(res, await saveNote(prev.versionId, data, prev))
       }
       if (method === 'DELETE') return json(res, removeNote(id, (await body(req)).revision))
     }
-    if (entity === 'history' && !action && read) return json(res, orderRecord(id))
+    if (entity === 'history' && !action && !extra && read) return json(res, orderRecord(id))
   }
   check(false, '资源不存在', 404)
 }

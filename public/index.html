@@ -7,6 +7,11 @@
 <body>
 <header class="top">
   <div class="brand"><img src="/mark.svg" alt="" width="32">审片工作台</div>
+  <div class="kindTabs hasVideo" id="kindTabs" role="group" aria-label="内容类型筛选">
+    <button type="button" data-kind="all" class="on">全部</button>
+    <button type="button" data-kind="video">成片审片</button>
+    <button type="button" data-kind="script">脚本分镜</button>
+  </div>
   <div class="project hasVideo">
     <label class="selectWrap titleSelect"><i data-icon="folder"></i><select id="project" aria-label="项目"></select><i data-icon="down"></i></label>
     <label class="selectWrap versionSelect"><select id="version" aria-label="版本"></select><i data-icon="down"></i></label>
@@ -14,7 +19,7 @@
   <div class="spacer"></div>
   <button id="help" class="iconBtn ghost" title="快捷键" aria-label="快捷键"><i data-icon="keyboard"></i></button>
   <button id="history" class="ghost hasVideo"><i data-icon="history"></i>派单记录</button>
-  <button class="import"><i data-icon="import"></i>导入视频</button>
+  <button class="import"><i data-icon="import"></i>导入</button>
 </header>
 <section id="welcome" hidden>
   <div class="welcomeBox"><i data-icon="film"></i><h1>开始审片</h1><p>拖入视频，或输入本机视频的绝对路径</p>
@@ -79,9 +84,10 @@
       <div id="tooltip" hidden></div>
     </section>
   </section>
+  <section id="scriptStage" hidden aria-label="脚本与分镜审校"></section>
   <aside>
     <section id="review">
-      <div class="asideTitle"><h2>审片标注</h2><span id="count" class="count"></span><div class="spacer"></div>
+      <div class="asideTitle"><h2 id="reviewHeading">审片标注</h2><span id="count" class="count"></span><div class="spacer"></div>
         <button id="add"><i data-icon="plus"></i>添加标注<kbd>M</kbd></button>
       </div>
       <div id="filters"></div>
@@ -92,6 +98,7 @@
       <div class="asideTitle"><h2 id="editTitle"></h2><div class="spacer"></div><button type="button" class="ghost iconBtn" id="cancelEdit" title="取消"><i data-icon="close"></i></button></div>
       <div class="formBody">
         <div class="point" id="rangeLabel"></div>
+        <div class="quoteLine" id="quoteLine" hidden><span class="quoteLabel">原句引用</span><blockquote id="quotePreview"></blockquote><button type="button" id="removeQuote" class="ghost">清除引用</button></div>
         <p class="hint" id="rangeHint">用 I、O 设定区间。暂停后可在画面上圈选。</p>
         <label>分类<select id="category"></select></label>
         <fieldset><legend>优先级</legend><div class="radios">
@@ -108,12 +115,13 @@
 </main>
 <dialog id="importModal">
   <form id="importForm">
-    <div class="modalHead"><h2>导入视频</h2><button type="button" class="close ghost iconBtn" title="关闭"><i data-icon="close"></i></button></div>
+    <div class="modalHead"><h2 id="importHeading">导入视频</h2><button type="button" class="close ghost iconBtn" title="关闭"><i data-icon="close"></i></button></div>
     <div class="formBody">
       <div class="switch">
-        <button type="button" class="on" id="byPath">本机路径</button><button type="button" id="byUpload">上传文件</button>
+        <button type="button" class="on" id="byPath">本机路径</button><button type="button" id="byUpload">上传文件</button><button type="button" id="byScript">脚本分镜</button>
       </div>
-      <label id="localPath">视频绝对路径<input id="path" placeholder="/path/to/video.mp4" required><small>仅读取原片，原地引用，不复制文件。</small></label>
+      <label id="localPath"><span id="pathLabel">视频绝对路径</span><input id="path" placeholder="/path/to/video.mp4" required><small id="pathHint">仅读取原片，原地引用，不复制文件。</small></label>
+      <label id="scriptDirWrap" hidden>项目目录（可选）<input id="scriptDir" placeholder="留空默认取脚本所在目录"><small>自动挂载同级 平台文案.md、封面/ 与 参考/</small></label>
       <label id="drop" hidden><i data-icon="upload"></i><b id="fileName">拖放或点击选择视频</b><small>复制到 data/uploads/，最大 16 GiB</small>
         <input id="file" type="file" accept=".mp4,.mov,.m4v,.webm,.mkv,.avi" hidden></label>
       <div class="fields"><label>项目标题<input id="title" list="titles" maxlength="140" required placeholder="同名项目可添加新版本"></label>
@@ -161,6 +169,7 @@
     <dt>添加标注</dt><dd>M</dd><dt>撤销圈选</dt><dd>⌘ Z</dd><dt>保存标注</dt><dd>⌘ Enter</dd><dt>退出工具 / 取消</dt><dd>Esc</dd>
   </dl>
 </dialog>
+<button type="button" id="quotePop" hidden>引用批注</button>
 <div id="toast" role="status" hidden></div>
 <script type="module" src="/app.mjs"></script>
 </body>
