@@ -159,8 +159,15 @@ async function records() {
     const order = data.pending
     const div = el('div','recovery'), unlock = el('button','','已核实未发送，解除锁定')
     const reconcile = el('button','','已核实送达，登记消息 ID')
-    div.append(el('h3','','待核对 · ' + order.bot),el('p','',order.started + ' · ' + order.mdPath),
-      el('p','','请在接收端核实是否已送达。未核实前请勿再次派发。'),reconcile,unlock)
+    div.append(el('h3','','待核对 · ' + order.bot),el('p','',order.started + ' · ' + order.mdPath))
+    if (order.errorCode || order.error) {
+      const label = [order.errorCode, order.error].filter(Boolean).join(' · ')
+      div.append(el('p','hint','原因：' + label))
+    }
+    if (order.requestId) {
+      div.append(el('p','hint','请求 ID：' + order.requestId + '（可用 orca orchestration request-show --request ' + order.requestId + ' 核实）'))
+    }
+    div.append(el('p','','请在接收端核实是否已送达。未核实前请勿再次派发。'),reconcile,unlock)
     reconcile.onclick = async () => {
       const messageId = prompt('请粘贴已核对送达的回执 ID')
       if (!messageId || !confirm('确认这批修改单已成功送达 ' + order.bot + '？将补记派单历史，不会再发消息。')) return

@@ -52,6 +52,9 @@ for (const [table, col, def] of [
   ['notes', 'segmentTime', 'TEXT'],
   ['notes', 'segmentTitle', 'TEXT'],
   ['notes', 'quote', 'TEXT'],
+  ['sending', 'errorCode', 'TEXT'],
+  ['sending', 'error', 'TEXT'],
+  ['sending', 'requestId', 'TEXT'],
 ]) {
   if (!all(`PRAGMA table_info(${table})`).some(c => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`)
 }
@@ -242,9 +245,13 @@ export function reserve(order) {
     writable(versionId)
     const current = selected(versionId, notes.map(n => n.id))
     check(selection(current) === selection(notes), '标注已变化，请重新预览', 409)
-    run('INSERT INTO sending VALUES(?,?,?,?,?,?,?)', versionId, id, bot,
+    run('INSERT INTO sending(versionId,id,bot,started,mdPath,jsonPath,selection) VALUES(?,?,?,?,?,?,?)', versionId, id, bot,
       new Date().toISOString(), mdPath, jsonPath, selection(notes))
   })
+}
+export function markPendingError(versionId, id, { errorCode = null, error = null, requestId = null } = {}) {
+  run('UPDATE sending SET errorCode=?, error=?, requestId=? WHERE versionId=? AND id=?',
+    errorCode, error, requestId, versionId, id)
 }
 export function release(versionId, id) {
   const result = run('DELETE FROM sending WHERE versionId=? AND id=?', versionId, id)

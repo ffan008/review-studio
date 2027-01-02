@@ -79,6 +79,7 @@ cp review-studio.config.example.json review-studio.config.json
 | `REVIEW_AGENT_ADAPTER` | `auto`（默认）、`orca`、`command`、`webhook`、`copy` |
 | `REVIEW_PREFERRED_BOTS` | `orca` 模式下置顶排序的 Bot 名称，逗号分隔 |
 | `ORCA_CLI_COMMAND` | 自定义 `orca` 可执行文件绝对路径 |
+| `REVIEW_ORCA_FROM` | `orca` 模式下独立终端缺少 `ORCA_TERMINAL_HANDLE` 时显式指定的 `--from` 发送方句柄（对应配置项 `orcaFrom`） |
 | `REVIEW_AGENT_TARGET` | `command` / `webhook` 模式下界面展示的目标名称 |
 | `REVIEW_AGENT_COMMAND` | `command` 模式可执行文件名或绝对路径（`execFile`，无 shell） |
 | `REVIEW_AGENT_ARGS` | `command` 模式参数 JSON 数组，支持 `{markdownFile}` / `{jsonFile}` 占位 |
@@ -294,8 +295,8 @@ Markdown 修改单会在对应意见的圈选截图路径下附带一行，便�
 
 ## 失败恢复机制
 
-- 若 CLI 明确返回非零错误码或 Webhook 返回 `3xx / 4xx`（不含 `408`），标注保持「待发送」，修复后可直接重试。
-- 若超时、进程中断或 Webhook 返回 `5xx` 导致是否送达未知，工作台会用持久锁暂停该版本的修改与重复派单；请在「派单记录」中人工核对目标端状态，选择「已核实送达，登记回执 ID」或「已核实未发送，解除锁定」。
+- 若 CLI 明确返回非零错误码、Orca 返回明确的 `ok: false` 拒绝（含缺少发送终端 `no_active_sender_terminal`）或 Webhook 返回 `3xx / 4xx`（不含 `408`），工作台会自动释放锁定并提示脱敏后的失败原因，标注保持「待发送」，修复后可直接重试。
+- 若超时、进程中断、回执格式异常、临时错误或 Webhook 返回 `5xx` 导致是否送达未知，工作台会用持久锁暂停该版本的修改与重复派单，并在「派单记录」中记录脱敏后的错误摘要（及 Orca `requestId`）；请在接收端核对后选择「已核实送达，登记回执 ID」或「已核实未发送，解除锁定」。
 
 ## 自包含测试
 

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { writeFile, readFile, lstat } from 'node:fs/promises'
 import { check, field, dispatches, verifyDirectory } from './config.mjs'
-import { getVersion, selected, reserve, commit, release, lastBot, pending } from './db.mjs'
+import { getVersion, selected, reserve, markPendingError, commit, release, lastBot, pending } from './db.mjs'
 import { buildOrder } from './public/model.mjs'
 import { mode, describe, destination, deliver, publicPlan } from './adapters.mjs'
 
@@ -60,9 +60,15 @@ async function send(versionId, data) {
     const result = await deliver(order)
     if (result.rejected) {
       release(versionId, order.id)
-      check(false, '目标拒绝派发或命令失败，请核对后重试', 502)
+      const detail = result.error || '目标拒绝派发或命令失败，请核对后重试'
+      check(false, detail, 502)
     }
-    check(result.messageId, '未收到有效回执，请在派单记录中核对后恢复', 502)
+    if (!result.messageId) {
+      markPendingError(versionId, order.id, result)
+      const parts = [result.errorCode, result.error].filter(Boolean).join(' · ')
+      const suffix = result.requestId ? '（请求 ID：' + result.requestId + '）' : ''
+      check(false, '未收到有效回执，已锁定等待核对' + (parts ? '：' + parts : '') + suffix, 502)
+    }
     return commit(order, result.messageId)
   } finally { active.delete(versionId) }
 }

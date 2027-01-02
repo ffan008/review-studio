@@ -72,7 +72,11 @@ export function settings() {
     const preferred = env.REVIEW_PREFERRED_BOTS?.split(',') ?? config.preferredBots ?? []
     requireValue(Array.isArray(preferred) && preferred.every(s => typeof s === 'string'))
     const preferredBots = preferred.map(s => s.trim()).filter(Boolean)
-    if (mode === 'orca') return { mode,cli,preferredBots }
+    if (mode === 'orca') {
+      const orcaFrom = env.REVIEW_ORCA_FROM ?? config.orcaFrom ?? null
+      requireValue(orcaFrom == null || (typeof orcaFrom === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/.test(orcaFrom)))
+      return { mode,cli,preferredBots,orcaFrom }
+    }
     if (mode === 'copy') return { mode,target:'本地导出' }
     const target = env.REVIEW_AGENT_TARGET ?? config.target ?? (mode === 'command' ? 'Command' : 'Webhook')
     requireValue(typeof target === 'string' && /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,63}$/u.test(target))
